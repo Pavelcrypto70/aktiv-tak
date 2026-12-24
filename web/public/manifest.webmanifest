@@ -1,0 +1,9 @@
+{
+  "name": "Актив ТАК",
+  "short_name": "Актив ТАК",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f3f5f1",
+  "theme_color": "#163f33",
+  "lang": "ru"
+}
