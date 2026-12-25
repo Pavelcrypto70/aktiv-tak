@@ -21,7 +21,7 @@ import {
   Users,
 } from 'lucide-react'
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
-import { api, post } from './api'
+import { api, download, post } from './api'
 import type { Me, Meta } from './student'
 import { Avatar, DirChip, Stamp } from './ui'
 
@@ -791,7 +791,7 @@ function Results({ admin }: { admin: boolean }) {
   return (
     <>
       <Head title="Рейтинги и итоги" sub="Места за семестр. Выгрузка не меняет баллы.">
-        <a className="dbtn" href="/api/staff/results.xlsx">Выгрузить в Excel</a>
+        <button className="dbtn" onClick={() => download('/api/staff/results.xlsx', 'itogi.csv')}>Выгрузить в Excel</button>
         {admin && <button className="dbtn" onClick={async () => { if (confirm('Закрыть семестр? Новые начисления остановятся.')) { await post('/api/staff/semesters/close'); load() } }}>Закрыть семестр</button>}
       </Head>
       <div className="panel">

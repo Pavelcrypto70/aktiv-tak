@@ -29,7 +29,7 @@ export default function App() {
 
   if (!ready) return <div className="live-auth"><div className="screen dark" style={{ display: 'grid', placeItems: 'center', color: '#fff' }}>Загрузка…</div></div>
   const reset = new URLSearchParams(location.search).get('reset')
-  if (!me && reset) return <Reset token={reset} onDone={() => { history.replaceState(null, '', '/'); refresh() }} />
+  if (!me && reset) return <Reset token={reset} onDone={() => { history.replaceState(null, '', import.meta.env.BASE_URL); refresh() }} />
   if (!me) return <Auth onDone={refresh} />
   const staff = me.user.roles.includes('admin') || me.user.roles.includes('moderator')
   if (staff && !me.user.roles.includes('student')) return <StaffApp me={me} onLogout={refresh} />
