@@ -29,11 +29,13 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci
         working-directory: web
+      - run: printf '{"id":"%s"}\n' "$GITHUB_SHA" > web/public/version.json
       - run: npm run build
         working-directory: web
         env:
           GITHUB_PAGES: '1'
           VITE_STATIC: '1'
+          VITE_BUILD_ID: ${{ github.sha }}
       - run: cp web/dist/index.html web/dist/404.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

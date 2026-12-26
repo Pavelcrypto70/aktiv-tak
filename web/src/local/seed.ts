@@ -57,6 +57,8 @@ async function profile(
 }
 
 const demoEmails = ['admin@tak.local', 'laptev@tak.local', 'anna@tak.local', 'liza@tak.local']
+const DEMO_REV = '2'
+const DEMO_REV_KEY = 'aktiv-tak-demo-rev'
 
 let seeding: Promise<void> | null = null
 
@@ -68,9 +70,9 @@ async function demoReady(db: Db) {
   return Number(rows.rows[0]?.n) === demoEmails.length
 }
 
-async function rebuildDemo(db: Db) {
+async function rebuildDemo(db: Db, force = false) {
   await db.tx(async (tx) => {
-    if (await demoReady(tx)) return
+    if (!force && (await demoReady(tx))) return
     await tx.exec('drop schema if exists public cascade')
     await tx.exec('create schema public')
     await migrate(tx)
@@ -82,8 +84,10 @@ export async function seed(db: Db) {
   if (!seeding) {
     seeding = (async () => {
       await migrate(db)
-      if (await demoReady(db)) return
-      await rebuildDemo(db)
+      const stale = localStorage.getItem(DEMO_REV_KEY) !== DEMO_REV
+      if (!stale && (await demoReady(db))) return
+      await rebuildDemo(db, stale)
+      localStorage.setItem(DEMO_REV_KEY, DEMO_REV)
     })().finally(() => {
       seeding = null
     })
