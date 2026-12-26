@@ -14,14 +14,23 @@ class HttpError extends Error {
 
 let booted: Promise<Db> | null = null
 
+async function bootDb() {
+  const db = await openDb()
+  const prepare = async () => {
+    await migrate(db)
+    await seed(db)
+    return db
+  }
+  if (navigator.locks?.request) return navigator.locks.request('aktiv-tak-demo', prepare)
+  return prepare()
+}
+
 async function dbReady() {
   if (!booted) {
-    booted = (async () => {
-      const db = await openDb()
-      await migrate(db)
-      await seed(db)
-      return db
-    })()
+    booted = bootDb().catch((error) => {
+      booted = null
+      throw error
+    })
   }
   return booted
 }
@@ -1027,5 +1036,8 @@ export async function localApi(path: string, init?: RequestInit): Promise<unknow
 export function localError(error: unknown) {
   if (error instanceof HttpError) return error
   const message = error instanceof Error ? error.message : 'Не получилось выполнить запрос'
+  if (/duplicate key|violates|Failed to|PGlite|indexedDB/i.test(message)) {
+    return new HttpError(400, 'Не получилось открыть демо. Обновите страницу.')
+  }
   return new HttpError(400, message)
 }

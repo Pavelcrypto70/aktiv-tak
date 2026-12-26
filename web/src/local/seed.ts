@@ -56,11 +56,42 @@ async function profile(
   )
 }
 
-export async function seed(db: Db) {
-  await migrate(db)
-  const existing = await db.query(`select id from users limit 1`)
-  if (existing.rows[0]) return
+const demoEmails = ['admin@tak.local', 'laptev@tak.local', 'anna@tak.local', 'liza@tak.local']
 
+let seeding: Promise<void> | null = null
+
+async function demoReady(db: Db) {
+  const rows = await db.query<{ n: number }>(
+    `select count(*)::int as n from users
+     where email in ('admin@tak.local', 'laptev@tak.local', 'anna@tak.local', 'liza@tak.local')`,
+  )
+  return Number(rows.rows[0]?.n) === demoEmails.length
+}
+
+async function rebuildDemo(db: Db) {
+  await db.tx(async (tx) => {
+    if (await demoReady(tx)) return
+    await tx.exec('drop schema if exists public cascade')
+    await tx.exec('create schema public')
+    await migrate(tx)
+    await fillDemo(tx)
+  })
+}
+
+export async function seed(db: Db) {
+  if (!seeding) {
+    seeding = (async () => {
+      await migrate(db)
+      if (await demoReady(db)) return
+      await rebuildDemo(db)
+    })().finally(() => {
+      seeding = null
+    })
+  }
+  await seeding
+}
+
+async function fillDemo(db: Db) {
   const groups = [
     ['ВТ-24', 'Ветеринария', 2],
     ['АГ-23', 'Агрономия', 3],
