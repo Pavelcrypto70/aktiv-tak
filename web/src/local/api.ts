@@ -845,16 +845,21 @@ export async function localApi(path: string, init?: RequestInit): Promise<unknow
   }
 
   if (method === 'GET' && route === '/api/staff/students') {
-    staff(user)
+    const current = staff(user)
     const q = query.q ?? ''
+    const scopeAll = isAdmin(current) || query.scope === 'all'
     const rows = await db.query<{ id: number; last_name: string }>(
       `select u.id, u.status, u.email, p.last_name, p.first_name, p.middle_name, g.code as group_code
        from users u
        join user_roles ur on ur.user_id = u.id and ur.role = 'student'
        join student_profiles p on p.user_id = u.id left join groups g on g.id = p.group_id
        where u.status <> 'pending' and ($1 = '' or p.last_name ilike '%' || $1 || '%' or g.code ilike '%' || $1 || '%')
+         and ($2 or exists (
+           select 1 from direction_members m
+           where m.user_id = u.id and m.status = 'confirmed' and m.direction_id = any($3::bigint[])
+         ))
        order by p.last_name limit 100`,
-      [q],
+      [q, scopeAll, current.directions],
     )
     const semester = await activeSemester(db)
     const ranked = semester ? await ratingRows(db, Number(semester.id), null, null, null) : []
@@ -881,7 +886,8 @@ export async function localApi(path: string, init?: RequestInit): Promise<unknow
   }
 
   if (method === 'GET' && route === '/api/staff/ledger') {
-    staff(user)
+    const current = staff(user)
+    const scopeAll = isAdmin(current) || query.scope === 'all'
     return (
       await db.query(
         `select l.*, p.last_name, p.first_name, g.code as group_code, d.short
@@ -889,7 +895,9 @@ export async function localApi(path: string, init?: RequestInit): Promise<unknow
          join student_profiles p on p.user_id = l.student_id
          left join groups g on g.id = p.group_id
          left join directions d on d.id = l.direction_id
+         where $1 or l.direction_id = any($2::bigint[])
          order by l.id desc limit 200`,
+        [scopeAll, current.directions],
       )
     ).rows
   }

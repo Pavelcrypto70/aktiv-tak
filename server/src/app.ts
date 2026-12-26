@@ -841,16 +841,21 @@ export async function buildApp(db: Db) {
   })
 
   app.get('/api/staff/students', async (req) => {
-    staff(req)
+    const user = staff(req)
     const q = String((req.query as { q?: string }).q ?? '')
+    const scopeAll = isAdmin(user) || String((req.query as { scope?: string }).scope ?? '') === 'all'
     const rows = await db.query(
       `select u.id, u.status, u.email, p.last_name, p.first_name, p.middle_name, g.code as group_code
        from users u
        join user_roles ur on ur.user_id = u.id and ur.role = 'student'
        join student_profiles p on p.user_id = u.id left join groups g on g.id = p.group_id
        where u.status <> 'pending' and ($1 = '' or p.last_name ilike '%' || $1 || '%' or g.code ilike '%' || $1 || '%')
+         and ($2 or exists (
+           select 1 from direction_members m
+           where m.user_id = u.id and m.status = 'confirmed' and m.direction_id = any($3::bigint[])
+         ))
        order by p.last_name limit 100`,
-      [q],
+      [q, scopeAll, user.directions],
     )
     const semester = await activeSemester(db)
     const ranked = semester ? await ratingRows(db, Number(semester.id), null, null, null) : []
@@ -879,14 +884,17 @@ export async function buildApp(db: Db) {
   })
 
   app.get('/api/staff/ledger', async (req) => {
-    staff(req)
+    const user = staff(req)
+    const scopeAll = isAdmin(user) || String((req.query as { scope?: string }).scope ?? '') === 'all'
     const rows = await db.query(
       `select l.*, p.last_name, p.first_name, g.code as group_code, d.short
        from ledger_entries l
        join student_profiles p on p.user_id = l.student_id
        left join groups g on g.id = p.group_id
        left join directions d on d.id = l.direction_id
+       where $1 or l.direction_id = any($2::bigint[])
        order by l.id desc limit 200`,
+      [scopeAll, user.directions],
     )
     return rows.rows
   })

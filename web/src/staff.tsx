@@ -173,10 +173,10 @@ function StaffPage({ page, admin, query, go, me, eventId, setEventId }: { page: 
   if (page === 'dashboard') return <Dash go={go} admin={admin} me={me} />
   if (page === 'verify') return <Verify />
   if (page === 'claims') return <Claims />
-  if (page === 'events') return <Events go={go} setEventId={setEventId} />
+  if (page === 'events') return <Events go={go} setEventId={setEventId} me={me} />
   if (page === 'marking') return <Marking eventId={eventId} go={go} />
-  if (page === 'tasks') return <Tasks />
-  if (page === 'students') return <Students query={query} />
+  if (page === 'tasks') return <Tasks me={me} />
+  if (page === 'students') return <Students query={query} me={me} />
   if (page === 'staff') return <StaffList />
   if (page === 'ledger') return <Ledger admin={admin} go={go} />
   if (page === 'special') return <Special go={go} />
@@ -443,7 +443,12 @@ function Claims() {
   )
 }
 
-function Events({ go, setEventId }: { go: (p: Page) => void; setEventId: (id: number | null) => void }) {
+function ownedDirections(meta: Meta | null, me: Me) {
+  const admin = me.user.roles.includes('admin')
+  return (meta?.directions ?? []).filter((d) => !d.college_wide && (admin || me.user.directions.includes(d.id)))
+}
+
+function Events({ go, setEventId, me }: { go: (p: Page) => void; setEventId: (id: number | null) => void; me: Me }) {
   const [rows, setRows] = useState<any[]>([])
   const [meta, setMeta] = useState<Meta | null>(null)
   const [filter, setFilter] = useState('all')
@@ -474,7 +479,7 @@ function Events({ go, setEventId }: { go: (p: Page) => void; setEventId: (id: nu
         <form className="panel" onSubmit={create} style={{ marginBottom: 16 }}>
           <div className="panel-b" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 10 }}>
             <input name="title" required placeholder="Название" />
-            <select name="directionId">{meta?.directions.filter((d) => !d.college_wide).map((d) => <option key={d.id} value={d.id}>{d.short}</option>)}</select>
+            <select name="directionId" defaultValue={ownedDirections(meta, me)[0]?.id}>{ownedDirections(meta, me).map((d) => <option key={d.id} value={d.id}>{d.short}</option>)}</select>
             <select name="typeId">{meta?.types.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
             <select name="levelId">{meta?.levels.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select>
             <input name="startsAt" type="datetime-local" required />
@@ -578,7 +583,7 @@ function Marking({ eventId, go }: { eventId: number | null; go: (p: Page) => voi
   )
 }
 
-function Tasks() {
+function Tasks({ me }: { me: Me }) {
   const [rows, setRows] = useState<any[]>([])
   const [meta, setMeta] = useState<Meta | null>(null)
   const [comment, setComment] = useState('')
@@ -606,7 +611,7 @@ function Tasks() {
         <form className="panel" onSubmit={create} style={{ marginBottom: 16 }}>
           <div className="panel-b" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             <input name="title" required placeholder="Текст поручения" style={{ flex: 1 }} />
-            <select name="directionId">{meta?.directions.filter((d) => !d.college_wide).map((d) => <option key={d.id} value={d.id}>{d.short}</option>)}</select>
+            <select name="directionId" defaultValue={ownedDirections(meta, me)[0]?.id}>{ownedDirections(meta, me).map((d) => <option key={d.id} value={d.id}>{d.short}</option>)}</select>
             <input name="points" type="number" min={1} max={10} defaultValue={4} style={{ width: 80 }} />
             <button className="dbtn">Открыть набор</button>
           </div>
@@ -640,12 +645,14 @@ function Tasks() {
   )
 }
 
-function Students({ query }: { query: string }) {
+function Students({ query, me }: { query: string; me: Me }) {
+  const admin = me.user.roles.includes('admin')
   const [q, setQ] = useState(query)
+  const [scope, setScope] = useState(admin ? 'all' : 'mine')
   const [rows, setRows] = useState<any[]>([])
   const [card, setCard] = useState<any>(null)
   useEffect(() => { setQ(query) }, [query])
-  useEffect(() => { api<any[]>(`/api/staff/students?q=${encodeURIComponent(q)}`).then(setRows) }, [q])
+  useEffect(() => { api<any[]>(`/api/staff/students?q=${encodeURIComponent(q)}&scope=${scope}`).then(setRows) }, [q, scope])
   if (card) {
     return (
       <>
@@ -665,9 +672,15 @@ function Students({ query }: { query: string }) {
   }
   return (
     <>
-      <Head title="Студенты" sub={`${rows.filter((s) => s.status === 'active').length} в списке`} />
+      <Head title="Студенты" sub={scope === 'mine' ? `${rows.filter((s) => s.status === 'active').length} в ваших направлениях` : `${rows.filter((s) => s.status === 'active').length} в списке`} />
       <div className="toolbar">
         <span className="dinput" style={{ width: 300 }}><Search size={16} color="var(--moss)" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Фамилия или группа" /></span>
+        {!admin && (
+          <>
+            <button className={scope === 'mine' ? 'filter on' : 'filter'} onClick={() => setScope('mine')}>Мои направления</button>
+            <button className={scope === 'all' ? 'filter on' : 'filter'} onClick={() => setScope('all')}>Все студенты</button>
+          </>
+        )}
       </div>
       <div className="panel">
         <table className="table">
@@ -710,18 +723,25 @@ function StaffList() {
 function Ledger({ admin, go }: { admin: boolean; go: (p: Page) => void }) {
   const [rows, setRows] = useState<any[]>([])
   const [filter, setFilter] = useState('all')
+  const [scope, setScope] = useState(admin ? 'all' : 'mine')
   const [reason, setReason] = useState('')
   const [error, setError] = useState('')
-  const load = () => api<any[]>('/api/staff/ledger').then(setRows)
-  useEffect(() => { load() }, [])
+  const load = () => api<any[]>(`/api/staff/ledger?scope=${scope}`).then(setRows)
+  useEffect(() => { load() }, [scope])
   const shown = rows.filter((e) => filter === 'all' || (filter === 'earn' && (e.kind === 'earn' || e.kind === 'special')) || e.kind === filter || (filter === 'purchase' && (e.kind === 'purchase' || e.kind === 'refund')))
   return (
     <>
-      <Head title="Журнал операций" sub="Все начисления, отмены и покупки. Записи не удаляются и не редактируются">
+      <Head title="Журнал операций" sub={scope === 'mine' ? 'Операции ваших направлений. Записи не удаляются и не редактируются' : 'Все начисления, отмены и покупки. Записи не удаляются и не редактируются'}>
         {admin && <button className="dbtn wheat" onClick={() => go('special')}><Sparkles size={16} /> Особое начисление</button>}
       </Head>
       {error && <p className="error">{error}</p>}
       <div className="toolbar">
+        {!admin && (
+          <>
+            <button className={scope === 'mine' ? 'filter on' : 'filter'} onClick={() => setScope('mine')}>Мои направления</button>
+            <button className={scope === 'all' ? 'filter on' : 'filter'} onClick={() => setScope('all')}>Все операции</button>
+          </>
+        )}
         {[['all', 'Все'], ['earn', 'Начисления'], ['special', 'Особые'], ['reversal', 'Отмены'], ['purchase', 'Покупки и возвраты']].map(([id, label]) => (
           <button key={id} className={filter === id ? 'filter on' : 'filter'} onClick={() => setFilter(id)}>{label}</button>
         ))}
